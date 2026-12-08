@@ -7,10 +7,13 @@ const environmentSchema = z.object({
   DATABASE_URL: z.string().default(''),
   DIRECT_URL: z.string().default(''),
   JWT_SECRET: z.string().default(''),
-  JWT_EXPIRES_IN: z.string().default('15m'),
+  JWT_EXPIRES_IN: z.string().default('7d'),
   COOKIE_DOMAIN: z.string().default(''),
   SUPABASE_URL: z.string().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().default(''),
+  TWILIO_ACCOUNT_SID: z.string().default(''),
+  TWILIO_AUTH_TOKEN: z.string().default(''),
+  TWILIO_FROM_NUMBER: z.string().default(''),
 });
 
 function validateEnvironment(environment = process.env) {

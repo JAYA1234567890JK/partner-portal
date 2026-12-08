@@ -136,7 +136,7 @@ async function getCurrentPartner(userId) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
-      id: true, fullName: true, email: true, role: true, isActive: true,
+      id: true, fullName: true, email: true, phone: true, role: true, isActive: true,
       partner: { select: { id: true, businessName: true, businessType: true, city: true, state: true } },
     },
   });
@@ -149,6 +149,7 @@ async function getCurrentPartner(userId) {
     userId: user.id,
     fullName: user.fullName,
     email: user.email,
+    phone: user.phone,
     role: user.role,
     partnerId: user.partner.id,
     businessName: user.partner.businessName,
@@ -180,4 +181,4 @@ function clearAuthCookie(res) {
   res.clearCookie('roomly_access', getAuthCookieOptions());
 }
 
-module.exports = { registerPartner, login, loginAdmin, getCurrentPartner, getCurrentAdmin, setAuthCookie, clearAuthCookie };
+module.exports = { registerPartner, login, loginAdmin, createAccessToken, getCurrentPartner, getCurrentAdmin, setAuthCookie, clearAuthCookie };

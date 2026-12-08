@@ -1,4 +1,30 @@
 const authService = require('../services/authService');
+const partnerOtpService = require('../services/partnerOtpService');
+
+async function requestPartnerOtp(req, res, next) {
+  try {
+    const result = await partnerOtpService.requestPartnerOtp(req.validatedBody.phone);
+    return res.json({
+      success: true,
+      message: 'If this number belongs to an active partner account, a verification code has been sent.',
+      data: {
+        phone: result.phone,
+        expiresInSeconds: result.expiresInSeconds,
+        ...(result.isDemo ? { isDemo: true, demoOtp: result.demoOtp } : {}),
+      },
+    });
+  } catch (error) { return next(error); }
+}
+
+async function verifyPartnerOtp(req, res, next) {
+  try {
+    const result = await partnerOtpService.verifyPartnerOtp(req.validatedBody.phone, req.validatedBody.otp);
+    authService.setAuthCookie(res, result.token);
+    const data = { user: result.user };
+    if (req.get('x-client-platform') === 'mobile') data.accessToken = result.token;
+    return res.json({ success: true, message: 'Login successful.', data });
+  } catch (error) { return next(error); }
+}
 
 async function register(req, res, next) {
   try {
@@ -53,4 +79,4 @@ async function adminMe(req, res, next) {
   } catch (error) { return next(error); }
 }
 
-module.exports = { register, login, adminLogin, logout, me, adminMe };
+module.exports = { register, login, requestPartnerOtp, verifyPartnerOtp, adminLogin, logout, me, adminMe };

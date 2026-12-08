@@ -20,6 +20,14 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Email and password are required.').max(128),
 });
 
+const otpRequestSchema = z.object({
+  phone: z.string().trim().min(8).max(16).regex(/^\+?[\d\s()-]+$/, 'Enter a valid mobile number.'),
+});
+
+const otpVerifySchema = otpRequestSchema.extend({
+  otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit verification code.'),
+});
+
 const adminLoginSchema = z.object({
   adminId: z.string().trim().min(3, 'Enter your Admin ID.').max(64).regex(/^[a-zA-Z0-9._-]+$/, 'Admin ID contains unsupported characters.').transform((value) => value.toLowerCase()),
   password: z.string().min(1, 'Admin ID and password are required.').max(128),
@@ -40,4 +48,4 @@ function validateBody(schema) {
   };
 }
 
-module.exports = { registerSchema, loginSchema, adminLoginSchema, validateBody };
+module.exports = { registerSchema, loginSchema, otpRequestSchema, otpVerifySchema, adminLoginSchema, validateBody };

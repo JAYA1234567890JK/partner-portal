@@ -3,7 +3,9 @@ const config = require('../config/env');
 const { getPrismaClient } = require('../config/database');
 
 async function authenticateUser(req, res, next) {
-  const token = req.cookies && req.cookies.roomly_access;
+  const authorization = req.get('authorization') || '';
+  const bearerToken = /^Bearer\s+(.+)$/i.exec(authorization)?.[1];
+  const token = bearerToken || (req.cookies && req.cookies.roomly_access);
   if (!token) return res.status(401).json({ success: false, message: 'Authentication required.' });
   if (!config.JWT_SECRET || config.JWT_SECRET.length < 32) {
     return res.status(503).json({ success: false, message: 'Authentication is not configured.' });

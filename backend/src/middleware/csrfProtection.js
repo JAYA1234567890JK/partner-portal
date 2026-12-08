@@ -9,6 +9,8 @@ if (!configuredOrigins.size && config.NODE_ENV !== 'production') configuredOrigi
 function enforceRequestOrigin(req, res, next) {
   if (safeMethods.has(req.method)) return next();
   const origin = req.get('origin');
+  // Native clients authenticate with a bearer token and are not subject to browser CSRF.
+  if (!origin && /^Bearer\s+\S+/i.test(req.get('authorization') || '')) return next();
   // Browsers send Origin on cross-origin state changes. Reject missing origins when a
   // session cookie is present; allow origin-less Postman/cURL requests without cookies.
   if (!origin && req.cookies && req.cookies.roomly_access) {
