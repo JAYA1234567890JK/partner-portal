@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { getPrismaClient } = require('../config/database');
 const { deleteObjects } = require('../services/storageService');
+const { lookupIndianPincode, lookupIndianPincodesByCity, reverseGeocodeCoordinates } = require('../services/postalLookupService');
 
 function requireDatabase() {
   const prisma = getPrismaClient();
@@ -10,6 +11,50 @@ function requireDatabase() {
     throw error;
   }
   return prisma;
+}
+
+async function lookupPincode(req, res) {
+  const pincode = String(req.params.pincode || '').trim();
+  if (!/^\d{6}$/.test(pincode)) {
+    return res.status(400).json({ success: false, message: 'Enter a valid six-digit Indian PIN code.' });
+  }
+  try {
+    const location = await lookupIndianPincode(pincode);
+    if (!location) return res.status(404).json({ success: false, message: 'No postal location was found for this PIN code. Enter the city and state manually.' });
+    return res.json({ success: true, data: { location } });
+  } catch (error) {
+    return res.status(502).json({ success: false, message: 'PIN code lookup is temporarily unavailable. Enter the city and state manually.' });
+  }
+}
+
+async function lookupCityPincodes(req, res) {
+  const city = String(req.query.city || '').trim();
+  const state = String(req.query.state || '').trim();
+  if (city.length < 2 || city.length > 100 || state.length > 80) {
+    return res.status(400).json({ success: false, message: 'Enter a valid city and state to look up PIN codes.' });
+  }
+  try {
+    const pincodes = await lookupIndianPincodesByCity(city, state);
+    return res.json({ success: true, data: { pincodes } });
+  } catch (error) {
+    return res.status(502).json({ success: false, message: 'PIN code suggestions are temporarily unavailable.' });
+  }
+}
+
+async function lookupCurrentLocation(req, res) {
+  const latitude = Number(req.query.latitude);
+  const longitude = Number(req.query.longitude);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    return res.status(400).json({ success: false, message: 'Valid latitude and longitude are required.' });
+  }
+  try {
+    const location = await reverseGeocodeCoordinates(latitude, longitude);
+    if (!location) return res.status(404).json({ success: false, message: 'No address was found at this location. Enter the address manually.' });
+    return res.json({ success: true, data: { location } });
+  } catch (error) {
+    console.error('[locations] Current location lookup failed:', error.message);
+    return res.status(502).json({ success: false, message: 'Address lookup is temporarily unavailable. Coordinates were captured; enter the address manually.' });
+  }
 }
 
 function snapshotFromDraft(draft = {}) {
@@ -313,4 +358,4 @@ async function getDashboard(req, res, next) {
   } catch (error) { return next(error); }
 }
 
-module.exports = { getDraft, saveDraft, submitProperty, listProperties, getDashboard };
+module.exports = { lookupPincode, lookupCityPincodes, lookupCurrentLocation, getDraft, saveDraft, submitProperty, listProperties, getDashboard };

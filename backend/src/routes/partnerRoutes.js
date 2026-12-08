@@ -5,6 +5,9 @@ const partnerController = require('../controllers/partnerController');
 
 const router = express.Router();
 router.use(authenticateUser, authorizeRoles('PARTNER'));
+router.get('/locations/pincode/:pincode', partnerController.lookupPincode);
+router.get('/locations/city-pincodes', partnerController.lookupCityPincodes);
+router.get('/locations/reverse-geocode', partnerController.lookupCurrentLocation);
 router.get('/onboarding/draft', partnerController.getDraft);
 router.put('/onboarding/draft', (req, res, next) => {
   if (!req.body || !req.body.draft || typeof req.body.draft !== 'object' || Array.isArray(req.body.draft)) {
