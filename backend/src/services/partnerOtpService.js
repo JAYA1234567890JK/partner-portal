@@ -78,7 +78,7 @@ async function ensureDemoPartner(prisma, phone) {
   }
 
   if (!user || user.role !== 'PARTNER' || !user.isActive || !user.partner) {
-    const error = new Error('The development demo partner account could not be initialized.');
+    const error = new Error('The demo partner account could not be initialized.');
     error.status = 503;
     throw error;
   }
@@ -119,10 +119,11 @@ async function sendSms(phone, otp) {
 
 async function requestPartnerOtp(rawPhone) {
   const phone = normalizePhone(rawPhone);
+  const demoMode = config.NODE_ENV === 'development' || config.DEMO_OTP_ENABLED;
   for (const [storedPhone, challenge] of challenges) {
     if (challenge.expiresAt <= Date.now()) challenges.delete(storedPhone);
   }
-  if (config.NODE_ENV === 'production' && !hasSmsConfiguration()) {
+  if (!demoMode && !hasSmsConfiguration()) {
     const error = new Error('SMS sign-in is not configured. Add Twilio credentials to the backend environment.');
     error.status = 503;
     throw error;
@@ -148,37 +149,30 @@ async function requestPartnerOtp(rawPhone) {
     take: 2,
   });
 
-  if (matchingUsers.length !== 1) {
-    // Local-only fallback: each unregistered test number gets its own partner account.
-    // Production never accepts this path and still requires a real partner plus SMS delivery.
-    if (config.NODE_ENV === 'development' && matchingUsers.length === 0) {
-      const userId = await ensureDemoPartner(prisma, phone);
-      // Generate a fresh local-only code for each test-number request. No SMS is sent.
-      const otp = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-      challenges.set(phone, {
-        userId,
-        digest: otpDigest(phone, otp),
-        expiresAt: Date.now() + OTP_TTL_MS,
-        resendAt: Date.now() + RESEND_WAIT_MS,
-        attempts: 0,
-      });
-      return { phone, expiresInSeconds: OTP_TTL_MS / 1000, isDemo: true, demoOtp: otp };
-    }
-    // Keep the response the same for ambiguous and unknown numbers to limit account discovery.
+  if (matchingUsers.length > 1) {
     return { phone, expiresInSeconds: OTP_TTL_MS / 1000 };
   }
-  const [user] = matchingUsers;
 
   const otp = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-  await sendSms(phone, otp);
+  if (!demoMode) {
+    // In real-SMS mode, keep unknown numbers indistinguishable from existing numbers.
+    if (matchingUsers.length === 0) return { phone, expiresInSeconds: OTP_TTL_MS / 1000 };
+    await sendSms(phone, otp);
+  }
   challenges.set(phone, {
-    userId: user.id,
+    // A new partner profile is created only after the demo OTP is verified.
+    userId: matchingUsers[0]?.id || null,
     digest: otpDigest(phone, otp),
     expiresAt: Date.now() + OTP_TTL_MS,
     resendAt: Date.now() + RESEND_WAIT_MS,
     attempts: 0,
+    isDemo: demoMode,
   });
-  return { phone, expiresInSeconds: OTP_TTL_MS / 1000 };
+  return {
+    phone,
+    expiresInSeconds: OTP_TTL_MS / 1000,
+    ...(demoMode ? { isDemo: true, demoOtp: otp } : {}),
+  };
 }
 
 async function verifyPartnerOtp(rawPhone, otp) {
@@ -202,10 +196,19 @@ async function verifyPartnerOtp(rawPhone, otp) {
 
   challenges.delete(phone);
   const prisma = getPrismaClient();
-  const user = await prisma.user.findUnique({
-    where: { id: challenge.userId },
-    select: { id: true, role: true, isActive: true, partner: { select: { id: true } } },
-  });
+  let user;
+  if (!challenge.userId && challenge.isDemo) {
+    const userId = await ensureDemoPartner(prisma, phone);
+    user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true, isActive: true, partner: { select: { id: true } } },
+    });
+  } else {
+    user = await prisma.user.findUnique({
+      where: { id: challenge.userId },
+      select: { id: true, role: true, isActive: true, partner: { select: { id: true } } },
+    });
+  }
   if (!user || !user.isActive || user.role !== 'PARTNER' || !user.partner) {
     const error = new Error('The code is invalid or expired. Request a new code and try again.');
     error.status = 401;

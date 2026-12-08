@@ -14,6 +14,7 @@ const environmentSchema = z.object({
   TWILIO_ACCOUNT_SID: z.string().default(''),
   TWILIO_AUTH_TOKEN: z.string().default(''),
   TWILIO_FROM_NUMBER: z.string().default(''),
+  DEMO_OTP_ENABLED: z.string().default('false').transform((value) => value.trim().toLowerCase() === 'true'),
 });
 
 function validateEnvironment(environment = process.env) {
